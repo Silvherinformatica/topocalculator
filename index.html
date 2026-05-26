@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+<script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('sw.js')
+                .then(reg => console.log('Modo Offline Activo (Service Worker registrado)'))
+                .catch(err => console.log('Error al activar modo offline', err));
+        });
+    }
+</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TOPO CALCULATOR - Jesús H. Silvestre H.</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    
+    <style>
+        :root {
+            --primary: #1f4e79;
+            --primary-light: #2f5597;
+            --accent: #00bcd4;
+            --bg: #f4f7fa;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-muted: #64748b;
+            --border: #cbd5e1;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        html, body {
+            /* MEDIDA DE SEGURIDAD 1: Bloquea el deslizamiento hacia abajo (pull-to-refresh) en celulares */
+            overscroll-behavior-y: contain; 
+            background-color: var(--bg);
+            color: var(--text);
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1350px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        header h1 {
+            font-size: 1.8rem;
+            letter-spacing: 1px;
+        }
+
+        header .author {
+            font-size: 0.9rem;
+            background: rgba(255,255,255,0.15);
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .layout-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+
+        @media (min-width: 900px) {
+            .layout-grid {
+                grid-template-columns: 400px 1fr;
+            }
+            .full-width {
+                grid-column: span 2;
+            }
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            padding: 20px;
+            height: fit-content;
+        }
+
+        h2 {
+            font-size: 1.1rem;
+            color: var(--primary);
+            margin-bottom: 15px;
+            border-bottom: 2px solid var(--bg);
+            padding-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        .form-row-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .form-row-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+            display: block;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.95rem;
+            background-color: #f8fafc;
+            transition: all 0.2s;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary-light);
+            background-color: #fff;
+            box-shadow: 0 0 0 3px rgba(47, 85, 151, 0.15);
+        }
+
+        button {
+            width: 100%;
+            padding: 10px 15px;
+            background-color: var(--primary-light);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            background-color: var(--primary);
+        }
+
+        button.btn-success { background-color: var(--success); }
+        button.btn-success:hover { background-color: #059669; }
+        button.btn-danger { background-color: var(--danger); }
+        button.btn-danger:hover { background-color: #dc2626; }
+        button.btn-warning { background-color: var(--warning); color: #000; }
+        button.btn-warning:hover { background-color: #d97706; }
+
+        /* TABLA */
+        .table-container {
+            overflow-x: auto;
+            margin-top: 10px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.85rem;
+        }
+
+        th {
+            background-color: var(--primary);
+            color: white;
+            padding: 10px;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        td {
+            padding: 8px 10px;
+            border-bottom: 1px solid #edf2f7;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f8fafc;
+        }
+
+        tr:hover {
+            background-color: #f1f5f9;
+        }
+
+        .actions-cell {
+            display: flex;
+            gap: 4px;
+        }
+
+        .btn-table {
+            padding: 4px 8px;
+            font-size: 0.75rem;
+            margin-top: 0;
+            width: auto;
+            border-radius: 4px;
+        }
+
+        /* GRÁFICO CANVAS */
+        .canvas-container {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #1e293b;
+            padding: 15px;
+            border-radius: 12px;
+        }
+
+        canvas {
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            max-width: 100%;
+        }
+
+        .flex-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .highlight-x { color: #0284c7; font-weight: 600; }
+        .highlight-y { color: #b45309; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1><i class="fa-solid fa-compass-drafting"></i> TOPO CALCULATOR</h1>
+            <p>Sistema Operativo de Coordenadas Terrestres (X, Y, Z)</p>
+        </div>
+        <div class="author">
+            <i class="fa-solid fa-user-gear"></i> Autor: <strong>Jesús Huberto Silvestre Hernández</strong>
+        </div>
+    </header>
+
+    <div class="layout-grid">
+        
+        <div style="display: flex; flex-direction: column; gap: 20px;">
+            
+            <div class="card">
+                <h2><i class="fa-solid fa-tower-cell"></i> 1. Estación Base</h2>
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label>ID Estación</label>
+                        <input type="text" id="est_id" value="EST-1">
+                    </div>
+                    <div class="form-group">
+                        <label>Alt. Instrumento (Ai) m</label>
+                        <input type="number" id="est_ai" step="0.001" value="1.500">
+                    </div>
+                </div>
+                <div class="form-row-3">
+                    <div class="form-group">
+                        <label>Este - X (Garmin)</label>
+                        <input type="number" id="est_este" step="0.001" value="500.000">
+                    </div>
+                    <div class="form-group">
+                        <label>Norte - Y (Garmin)</label>
+                        <input type="number" id="est_norte" step="0.001" value="1000.000">
+                    </div>
+                    <div class="form-group">
+                        <label>Elevación - Cota (Z)</label>
+                        <input type="number" id="est_cota" step="0.001" value="100.000">
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2><i class="fa-solid fa-location-crosshairs"></i> 2. Punto Visado</h2>
+                
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label>ID del Punto</label>
+                        <input type="text" id="p_id" value="1">
+                    </div>
+                    <div class="form-group">
+                        <label>Tipo de Equipo</label>
+                        <select id="tipo_equipo" onchange="alternarCamposEquipo()">
+                            <option value="teodolito">Teodolito Electrónico</option>
+                            <option value="estacion">Estación Total</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <label style="margin-top: 5px;">Ángulo Horizontal / Azimut</label>
+                <div class="form-row-3">
+                    <div class="form-group"><input type="number" id="p_hz_d" placeholder="Grd (°)" min="0" max="359" value="0"></div>
+                    <div class="form-group"><input type="number" id="p_hz_m" placeholder="Min (')" min="0" max="59" value="0"></div>
+                    <div class="form-group"><input type="number" id="p_hz_s" placeholder="Seg (&quot;)" min="0" max="59.9" step="0.1" value="0"></div>
+                </div>
+
+                <div id="bloque_teodolito">
+                    <label>Ángulo Vertical / Cenital</label>
+                    <div class="form-row-3">
+                        <div class="form-group"><input type="number" id="p_vt_d" placeholder="Grd (°)" min="0" max="180" value="90"></div>
+                        <div class="form-group"><input type="number" id="p_vt_m" placeholder="Min (')" min="0" max="59" value="0"></div>
+                        <div class="form-group"><input type="number" id="p_vt_s" placeholder="Seg (&quot;)" min="0" max="59.9" step="0.1" value="0"></div>
+                    </div>
+
+                    <div class="form-row-2" style="margin-top: 5px;">
+                        <div class="form-group">
+                            <label>Hilo Superior (s) m</label>
+                            <input type="number" id="p_hs" step="0.001" placeholder="Ej. 1.850">
+                        </div>
+                        <div class="form-group">
+                            <label>Hilo Inferior (i) m</label>
+                            <input type="number" id="p_hi" step="0.001" placeholder="Ej. 1.250">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="bloque_estacion" style="display: none;">
+                    <div class="form-group" style="margin-top: 10px;">
+                        <label style="color: var(--primary-light);">Distancia Horizontal Directa (DH) m</label>
+                        <input type="number" id="p_dh_directa" step="0.001" placeholder="Lectura de Estación">
+                    </div>
+                </div>
+
+                <button type="button" id="btn_calcular" onclick="procesarPunto()" class="btn-success">
+                    <i class="fa-solid fa-plus"></i> Calcular y Registrar
+                </button>
+                <div id="edit_actions" style="display: none; gap: 8px; margin-top: 10px;">
+                    <button type="button" onclick="guardarEdicion()" class="btn-warning" style="margin-top:0; flex:1;">
+                        <i class="fa-solid fa-floppy-disk"></i> Guardar Cambios
+                    </button>
+                    <button type="button" onclick="cancelarEdicion()" class="btn-danger" style="margin-top:0; width: auto;">
+                        Cancelar
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="card canvas-container">
+            <span style="color: #94a3b8; font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; align-self: flex-start;">
+                <i class="fa-solid fa-chart-line"></i> Vista de Planta (X = Este, Y = Norte)
+            </span>
+            <canvas id="mapaCanvas" width="550" height="425"></canvas>
+        </div>
+
+        <div class="card full-width">
+            <h2>
+                <span><i class="fa-solid fa-list-check"></i> 3. Registro General de Campo</span>
+                <span id="contador" style="font-size: 0.85rem; color: var(--text-muted); font-weight: normal;">Puntos: 0</span>
+            </h2>
+            
+            <div class="table-container">
+                <table id="tabla_puntos">
+                    <thead>
+                        <tr>
+                            <th>Est. Origen</th>
+                            <th>Punto</th>
+                            <th>Equipo</th>
+                            <th>Ángulo Hz (Azimut)</th>
+                            <th>Ángulo Vt</th>
+                            <th>H. Sup (m)</th>
+                            <th>H. Inf (m)</th>
+                            <th>Dist. Hz (m)</th>
+                            <th>Este (X)</th>
+                            <th>Norte (Y)</th>
+                            <th>Cota (Z)</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div class="flex-buttons">
+                <button class="btn-success" onclick="exportarExcel()" style="background-color: #1e7e34;"><i class="fa-solid fa-file-excel"></i> Exportar a Excel (.xlsx)</button>
+                <button class="btn-danger" onclick="limpiarTodo()"><i class="fa-solid fa-trash-can"></i> Borrar Todo</button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    let listadoPuntos = [];
+    let editIndex = null;
+
+    // MEDIDA DE SEGURIDAD 2: Recuperar base de datos local persistente al iniciar la app
+    window.onload = function() {
+        const datosAlmacenados = localStorage.getItem('topo_calculator_db');
+        if (datosAlmacenados) {
+            listadoPuntos = JSON.parse(datosAlmacenados);
+        }
+        actualizarInterfaz();
+    }
+
+    // MEDIDA DE SEGURIDAD 3: Advertencia si se intenta cerrar la pestaña por accidente
+    window.addEventListener('beforeunload', function (e) {
+        if (listadoPuntos.length > 0) {
+            e.preventDefault();
+            e.returnValue = '¿Estás seguro de que quieres salir? Asegúrate de haber exportado tu Excel.';
+        }
+    });
+
+    function alternarCamposEquipo() {
+        const equipo = document.getElementById('tipo_equipo').value;
+        if (equipo === 'teodolito') {
+            document.getElementById('bloque_teodolito').style.display = 'block';
+            document.getElementById('bloque_estacion').style.display = 'none';
+        } else {
+            document.getElementById('bloque_teodolito').style.display = 'none';
+            document.getElementById('bloque_estacion').style.display = 'block';
+        }
+    }
+
+    function dmsToDecimal(d, m, s) {
+        return d + (m / 60) + (s / 3600);
+    }
+
+    function formatDMS(d, m, s) {
+        return `${d}° ${m}' ${s}"`;
+    }
+
+    function procesarPunto() {
+        const estId = document.getElementById('est_id').value;
+        const estAi = parseFloat(document.getElementById('est_ai').value);
+        const estE = parseFloat(document.getElementById('est_este').value); 
+        const estN = parseFloat(document.getElementById('est_norte').value); 
+        const estZ = parseFloat(document.getElementById('est_cota').value);
+
+        const pId = document.getElementById('p_id').value;
+        const equipo = document.getElementById('tipo_equipo').value;
+
+        const hzD = parseInt(document.getElementById('p_hz_d').value) || 0;
+        const hzM = parseInt(document.getElementById('p_hz_m').value) || 0;
+        const hzS = parseFloat(document.getElementById('p_hz_s').value) || 0;
+        const hzDecimal = dmsToDecimal(hzD, hzM, hzS);
+        const hzRad = (hzDecimal * Math.PI) / 180;
+
+        let distHoriz = 0;
+        let cotaPto = estZ; 
+        let vtD = 0, vtM = 0, vtS = 0, hs = 0, hi = 0;
+
+        if (equipo === 'teodolito') {
+            vtD = parseInt(document.getElementById('p_vt_d').value) || 0;
+            vtM = parseInt(document.getElementById('p_vt_m').value) || 0;
+            vtS = parseFloat(document.getElementById('p_vt_s').value) || 0;
+            hs = parseFloat(document.getElementById('p_hs').value);
+            hi = parseFloat(document.getElementById('p_hi').value);
+
+            if (isNaN(hs) || isNaN(hi) || isNaN(estAi)) {
+                alert("Complete las casillas de hilos y altura del instrumento.");
+                return;
+            }
+            if (hs <= hi) {
+                alert("El Hilo Superior debe ser mayor al Hilo Inferior.");
+                return;
+            }
+
+            const K = 100;
+            const vtDecimal = dmsToDecimal(vtD, vtM, vtS);
+            const vtRad = (vtDecimal * Math.PI) / 180;
+
+            distHoriz = K * (hs - hi) * Math.pow(Math.sin(vtRad), 2);
+            cotaPto = estZ + estAi + (K * (hs - hi) * Math.sin(vtRad) * Math.cos(vtRad)) - ((hs + hi) / 2);
+        } else {
+            distHoriz = parseFloat(document.getElementById('p_dh_directa').value);
+            if (isNaN(distHoriz) || distHoriz < 0) {
+                alert("Ingrese una distancia horizontal válida.");
+                return;
+            }
+            cotaPto = estZ; 
+        }
+
+        const deltaE = distHoriz * Math.sin(hzRad); 
+        const deltaN = distHoriz * Math.cos(hzRad); 
+
+        const registro = {
+            desde: estId, id: pId,
+            equipo: equipo === 'teodolito' ? 'Teodolito' : 'Est. Total',
+            hzD, hzM, hzS,
+            vtD: equipo === 'teodolito' ? vtD : '-',
+            vtM: equipo === 'teodolito' ? vtM : '-',
+            vtS: equipo === 'teodolito' ? vtS : '-',
+            hs: equipo === 'teodolito' ? hs : '-',
+            hi: equipo === 'teodolito' ? hi : '-',
+            dh: distHoriz,
+            este: estE + deltaE, norte: estN + deltaN, cota: cotaPto,
+            ai: estAi
+        };
+
+        listadoPuntos.push(registro);
+        actualizarInterfaz();
+
+        if(!isNaN(pId)) {
+            document.getElementById('p_id').value = parseInt(pId) + 1;
+        }
+        document.getElementById('p_dh_directa').value = "";
+        limpiarCamposLectura();
+    }
+
+    function limpiarCamposLectura() {
+        document.getElementById('p_hz_d').value = 0;
+        document.getElementById('p_hz_m').value = 0;
+        document.getElementById('p_hz_s').value = 0;
+        document.getElementById('p_hs').value = "";
+        document.getElementById('p_hi').value = "";
+        document.getElementById('p_hz_d').focus();
+    }
+
+    function actualizarInterfaz() {
+        // Guardado de seguridad automático en cada cambio
+        localStorage.setItem('topo_calculator_db', JSON.stringify(listadoPuntos));
+        renderTabla();
+        dibujarGrafico();
+    }
+
+    function renderTabla() {
+        const tbody = document.querySelector('#tabla_puntos tbody');
+        tbody.innerHTML = '';
+
+        listadoPuntos.forEach((p, index) => {
+            const row = document.createElement('tr');
+            let txtVt = p.vtD === '-' ? '-' : formatDMS(p.vtD, p.vtM, p.vtS);
+            let txtHs = typeof p.hs === 'number' ? p.hs.toFixed(3) : '-';
+            let txtHi = typeof p.hi === 'number' ? p.hi.toFixed(3) : '-';
+
+            row.innerHTML = `
+                <td>${p.desde}</td>
+                <td><strong>${p.id}</strong></td>
+                <td><small>${p.equipo}</small></td>
+                <td>${formatDMS(p.hzD, p.hzM, p.hzS)}</td>
+                <td>${txtVt}</td>
+                <td>${txtHs}</td>
+                <td>${txtHi}</td>
+                <td><strong>${p.dh.toFixed(3)}</strong></td>
+                <td class="highlight-x">${p.este.toFixed(3)}</td>
+                <td class="highlight-y">${p.norte.toFixed(3)}</td>
+                <td style="color:#047857; font-weight:600;">${p.cota.toFixed(3)}</td>
+                <td class="actions-cell">
+                    <button class="btn-table btn-warning" onclick="activarEdicion(${index})"><i class="fa-solid fa-pen-to-square"></i></button>
+                    <button class="btn-table btn-danger" onclick="eliminarPunto(${index})"><i class="fa-solid fa-trash"></i></button>
+                    <button class="btn-table btn-success" style="background-color:var(--success)" onclick="cambiarAEstacion(${index})">Base</button>
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+        document.getElementById('contador').innerText = `Puntos registrados: ${listadoPuntos.length}`;
+    }
+
+    function activarEdicion(index) {
+        editIndex = index;
+        const p = listadoPuntos[index];
+
+        document.getElementById('est_id').value = p.desde;
+        document.getElementById('est_ai').value = p.ai;
+        document.getElementById('p_id').value = p.id;
+        document.getElementById('p_hz_d').value = p.hzD;
+        document.getElementById('p_hz_m').value = p.hzM;
+        document.getElementById('p_hz_s').value = p.hzS;
+
+        if (p.equipo === 'Teodolito') {
+            document.getElementById('tipo_equipo').value = 'teodolito';
+            document.getElementById('p_vt_d').value = p.vtD;
+            document.getElementById('p_vt_m').value = p.vtM;
+            document.getElementById('p_vt_s').value = p.vtS;
+            document.getElementById('p_hs').value = p.hs;
+            document.getElementById('p_hi').value = p.hi;
+        } else {
+            document.getElementById('tipo_equipo').value = 'estacion';
+            document.getElementById('p_dh_directa').value = p.dh;
+        }
+        alternarCamposEquipo();
+        document.getElementById('btn_calcular').style.display = 'none';
+        document.getElementById('edit_actions').style.display = 'flex';
+    }
+
+    function guardarEdicion() {
+        if(editIndex === null) return;
+
+        const estId = document.getElementById('est_id').value;
+        const estAi = parseFloat(document.getElementById('est_ai').value);
+        const estE = parseFloat(document.getElementById('est_este').value);
+        const estN = parseFloat(document.getElementById('est_norte').value);
+        const estZ = parseFloat(document.getElementById('est_cota').value);
+
+        const pId = document.getElementById('p_id').value;
+        const equipo = document.getElementById('tipo_equipo').value;
+
+        const hzD = parseInt(document.getElementById('p_hz_d').value) || 0;
+        const hzM = parseInt(document.getElementById('p_hz_m').value) || 0;
+        const hzS = parseFloat(document.getElementById('p_hz_s').value) || 0;
+        const hzRad = (dmsToDecimal(hzD, hzM, hzS) * Math.PI) / 180;
+
+        let distHoriz = 0;
+        let cotaPto = estZ;
+        let vtD = '-', vtM = '-', vtS = '-', hs = '-', hi = '-';
+
+        if (equipo === 'teodolito') {
+            vtD = parseInt(document.getElementById('p_vt_d').value) || 0;
+            vtM = parseInt(document.getElementById('p_vt_m').value) || 0;
+            vtS = parseFloat(document.getElementById('p_vt_s').value) || 0;
+            hs = parseFloat(document.getElementById('p_hs').value);
+            hi = parseFloat(document.getElementById('p_hi').value);
+
+            const vtRad = (dmsToDecimal(vtD, vtM, vtS) * Math.PI) / 180;
+            distHoriz = 100 * (hs - hi) * Math.pow(Math.sin(vtRad), 2);
+            cotaPto = estZ + estAi + (100 * (hs - hi) * Math.sin(vtRad) * Math.cos(vtRad)) - ((hs + hi) / 2);
+        } else {
+            distHoriz = parseFloat(document.getElementById('p_dh_directa').value) || 0;
+            cotaPto = estZ;
+        }
+
+        listadoPuntos[editIndex] = {
+            desde: estId, id: pId,
+            equipo: equipo === 'teodolito' ? 'Teodolito' : 'Est. Total',
+            hzD, hzM, hzS, vtD, vtM, vtS, hs, hi, dh: distHoriz,
+            este: estE + (distHoriz * Math.sin(hzRad)),
+            norte: estN + (distHoriz * Math.cos(hzRad)),
+            cota: cotaPto, ai: estAi
+        };
+
+        cancelarEdicion();
+        actualizarInterfaz();
+    }
+
+    function cancelarEdicion() {
+        editIndex = null;
+        document.getElementById('btn_calcular').style.display = 'block';
+        document.getElementById('edit_actions').style.display = 'none';
+        limpiarCamposLectura();
+    }
+
+    function eliminarPunto(index) {
+        listadoPuntos.splice(index, 1);
+        actualizarInterfaz();
+    }
+
+    function cambiarAEstacion(index) {
+        const p = listadoPuntos[index];
+        if (confirm(`¿Mudar equipo al punto ${p.id}?\nCoordenadas:\nX (Este): ${p.este.toFixed(3)}\nY (Norte): ${p.norte.toFixed(3)}`)) {
+            document.getElementById('est_id').value = `EST-${p.id}`;
+            document.getElementById('est_este').value = p.este.toFixed(3);
+            document.getElementById('est_norte').value = p.norte.toFixed(3);
+            document.getElementById('est_cota').value = p.cota.toFixed(3);
+            document.getElementById('p_id').value = "1";
+        }
+    }
+
+    function limpiarTodo() {
+        if(confirm("¿Desea limpiar TODO el registro? Esto borrará también la memoria del teléfono.")) {
+            listadoPuntos = [];
+            localStorage.removeItem('topo_calculator_db');
+            cancelarEdicion();
+            actualizarInterfaz();
+        }
+    }
+
+    function dibujarGrafico() {
+        const canvas = document.getElementById('mapaCanvas');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 0.5;
+        for (let x = 0; x < canvas.width; x += 50) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+        }
+        for (let y = 0; y < canvas.height; y += 50) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+        }
+
+        if (listadoPuntos.length === 0) {
+            ctx.fillStyle = '#64748b';
+            ctx.font = '14px Segoe UI';
+            ctx.textAlign = 'center';
+            ctx.fillText("Esperando ingreso de datos en campo...", canvas.width / 2, canvas.height / 2);
+            return;
+        }
+
+        let eastings = listadoPuntos.map(p => p.este); 
+        let northings = listadoPuntos.map(p => p.norte); 
+
+        let minE = Math.min(...eastings), maxE = Math.max(...eastings);
+        let minN = Math.min(...northings), maxN = Math.max(...northings);
+
+        let rangoE = maxE - minE, rangoN = maxN - minN;
+        let delta = Math.max(rangoE, rangoN, 10);
+
+        let centroE = (maxE + minE) / 2;
+        let centroN = (maxN + minN) / 2;
+
+        let scale = Math.min((canvas.width - 70) / delta, (canvas.height - 70) / delta);
+
+        function ptoAPixel(este, norte) {
+            let x = canvas.width / 2 + (este - centroE) * scale;
+            let y = canvas.height / 2 - (norte - centroN) * scale; 
+            return { x, y };
+        }
+
+        ctx.strokeStyle = 'rgba(0, 188, 212, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        listadoPuntos.forEach((p, idx) => {
+            let pix = ptoAPixel(p.este, p.norte);
+            if (idx === 0) ctx.moveTo(pix.x, pix.y);
+            else ctx.lineTo(pix.x, pix.y);
+        });
+        ctx.stroke();
+
+        listadoPuntos.forEach(p => {
+            let pix = ptoAPixel(p.este, p.norte);
+            ctx.fillStyle = p.equipo === 'Teodolito' ? '#10b981' : '#3b82f6';
+            ctx.beginPath(); ctx.arc(pix.x, pix.y, 6, 0, 2 * Math.PI); ctx.fill();
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.fillStyle = '#f1f5f9'; ctx.font = '11px bold Segoe UI';
+            ctx.fillText(" P" + p.id, pix.x + 6, pix.y + 4);
+        });
+    }
+
+    function exportarExcel() {
+        if(listadoPuntos.length === 0) {
+            alert("No hay registros que exportar.");
+            return;
+        }
+
+        let matrizExcel = [
+            ["TOPO CALCULATOR - REGISTRO OFICIAL"],
+            ["Autor: Jesús Huberto Silvestre Hernández"],
+            ["Fecha de campo:", new Date().toLocaleDateString()],
+            [],
+            [
+                "Estación Origen", "Punto Visado", "Equipo Empleado",
+                "Azimut Grados (°)", "Azimut Minutos (')", "Azimut Segundos (\")",
+                "Vt Grados (°)", "Vt Minutos (')", "Vt Segundos (\")",
+                "Hilo Sup (m)", "Hilo Inf (m)", "Distancia Hz (m)", 
+                "Este (X)", "Norte (Y)", "Cota (Z)"
+            ]
+        ];
+
+        listadoPuntos.forEach(p => {
+            matrizExcel.push([
+                p.desde, p.id, p.equipo,
+                p.hzD, p.hzM, p.hzS,
+                p.vtD, p.vtM, p.vtS,
+                p.hs, p.hi,
+                parseFloat(p.dh.toFixed(3)),
+                parseFloat(p.este.toFixed(3)),  
+                parseFloat(p.norte.toFixed(3)), 
+                parseFloat(p.cota.toFixed(3))
+            ]);
+        });
+
+        let wb = XLSX.utils.book_new();
+        let ws = XLSX.utils.aoa_to_sheet(matrizExcel);
+
+        ws['!cols'] = [
+            {wch: 15}, {wch: 12}, {wch: 16},
+            {wch: 12}, {wch: 12}, {wch: 14}, 
+            {wch: 12}, {wch: 12}, {wch: 14}, 
+            {wch: 14}, {wch: 14}, {wch: 16}, 
+            {wch: 16}, {wch: 16}, {wch: 16}
+        ];
+
+        XLSX.utils.book_append_sheet(wb, ws, "DatosTopográficos");
+        XLSX.writeFile(wb, "TopoCalculator_Protegido.xlsx");
+    }
+</script>
+
+</body>
+</html>
